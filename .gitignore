@@ -1,0 +1,15 @@
+# 環境変数（APIキーを含むため必ずgit管理から除外）
+.env
+
+# Claude Code ローカル設定
+.claude/settings.local.json
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# OS
+.DS_Store
+
+# x_post_で始まるファイルを無視
+x_post_* 

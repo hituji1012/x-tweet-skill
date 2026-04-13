@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(python3 .claude/skills/x-post/scripts/x_api.py post:*)",
+      "Bash(python3 .claude/skills/x-post/scripts/x_api.py search:*)",
+      "Bash(pip install tweepy)",
+      "Bash(pip3 install tweepy)",
+      "Bash(xargs ls:*)",
+      "Edit(.claude/skills/x-post/**)"
+    ]
+  }
+}
