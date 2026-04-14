@@ -10,15 +10,18 @@ description: X（Twitter）への投稿ワークフロースキル。ユーザ�
 ## 利用可能な Bash コマンド
 
 ```bash
-# ツイートを投稿する
+# ツイートを投稿する（テキストのみ）
 python3 .claude/skills/x-post/scripts/x_api.py post "投稿テキスト"
+
+# ツイートを投稿する（画像添付あり、最大4枚）
+python3 .claude/skills/x-post/scripts/x_api.py post "投稿テキスト" --images /path/to/image1.jpg /path/to/image2.png
 
 # 過去ツイートを検索する（from:username で自分のツイートを取得 ※@は不要）
 python3 .claude/skills/x-post/scripts/x_api.py search "from:ユーザー名" --count 50
 ```
 
 出力は JSON 形式:
-- `post`: `{"id": "...", "url": "https://x.com/i/web/status/..."}`
+- `post`: `{"id": "...", "url": "https://x.com/i/web/status/...", "archive": ".claude/posts/..."}`
 - `search`: `[{"id": "...", "text": "...", "created_at": "..."}, ...]`
 
 ### 前提条件（初回のみ）
@@ -79,6 +82,7 @@ python3 .claude/skills/x-post/scripts/x_api.py search "from:ユーザー名" --c
 ### Step 4: 投稿候補を3〜5件提案する
 
 分析したスタイルに合わせて、新鮮な角度から3〜5件のツイート草稿を生成する。
+プランの文字数上限（Premium: 4,000字など）を活かした長めの投稿も候補に含めてよい。
 
 提案時の表示フォーマット：
 ```
@@ -95,14 +99,15 @@ python3 .claude/skills/x-post/scripts/x_api.py search "from:ユーザー名" --c
 ```
 
 最後に以下を添える：
-「番号を選んでください。編集したい場合は番号＋修正内容を教えてください。新しい案が必要な場合は「別の案」とお知らせください。」
+「番号を選んでください。編集したい場合は番号＋修正内容を教えてください。新しい案が必要な場合は「別の案」とお知らせください。画像を添付したい場合は画像ファイルのパスを教えてください。」
 
-### Step 5: 選択・編集を受け付ける
+### Step 5: 選択・編集・画像添付を受け付ける
 
 - ユーザーが番号を選んだ場合：その候補を確認として表示する
 - ユーザーが編集を求めた場合：指示に従って修正し、改めて表示する
 - 「別の案」と言われた場合：別のアングルで3件追加提案する
 - カスタム文章をそのまま渡してきた場合：それをそのまま確認フェーズへ
+- 画像パスを渡してきた場合：確認フェーズで画像添付ありとして表示する（最大4枚）
 
 ### Step 6: 投稿前に必ず確認を取る
 
@@ -121,6 +126,7 @@ python3 .claude/skills/x-post/scripts/x_api.py search "from:ユーザー名" --c
 「（ツイート本文）」
 
 （文字数）文字 / （プランの上限）文字
+添付画像: image1.jpg, image2.png  ← 画像がある場合のみ表示
 
 「はい」または「OK」で投稿します。
 ```
@@ -132,13 +138,18 @@ python3 .claude/skills/x-post/scripts/x_api.py search "from:ユーザー名" --c
 「はい」「OK」「投稿して」「yes」「go」など肯定的な返答があった場合のみ、以下の Bash コマンドで投稿する:
 
 ```bash
+# 画像なし
 python3 .claude/skills/x-post/scripts/x_api.py post "ツイート本文"
+
+# 画像あり（パスは実際のものに置換）
+python3 .claude/skills/x-post/scripts/x_api.py post "ツイート本文" --images /path/to/image1.jpg
 ```
 
-投稿成功後（出力 JSON の url を使う）：
+投稿成功後（出力 JSON の url と archive を使う）：
 ```
 投稿しました！
 URL: https://x.com/i/web/status/（ID）
+アーカイブ: .claude/posts/（フォルダ名）/
 ```
 
 否定・キャンセルの場合は投稿せず、「わかりました。投稿をキャンセルしました。」と返す。
@@ -149,6 +160,7 @@ URL: https://x.com/i/web/status/（ID）
 
 - **プランの文字数上限を必ず守る**（Basic: 280字 / Premium: 4,000字 / Premium+: 25,000字）。超過している場合は候補生成時点で修正する
 - **承認前は絶対に投稿しない**。これはワークフローの最重要ルール
+- **画像は最大4枚まで**。5枚以上指定された場合はエラーになるので、事前にユーザーに確認する
 - **スタイルの模倣**: 過去ツイートと大きくトーンが外れた候補を出さない。ユーザーが「もっとカジュアルに」などと言えばそれに従う
 - **メモリの活用**: 会話をまたいで履歴・設定を引き継ぎ、毎回分析し直さなくて済むようにする
 
@@ -157,3 +169,6 @@ URL: https://x.com/i/web/status/（ID）
 プロジェクトルートの `.claude/` に以下を保存：
 - `.claude/x_post_config.md` — Twitterユーザー名などの設定
 - `.claude/x_post_history.md` — 過去ツイート履歴と分析結果
+- `.claude/posts/YYYYMMDD_HHMMSS_<tweet_id>/` — 投稿ごとのアーカイブフォルダ
+  - `post.md` — 投稿テキスト・URL・タイムスタンプ
+  - `image_1.*` など — 添付画像のコピー

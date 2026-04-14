@@ -8,7 +8,17 @@
       "Bash(pip install tweepy)",
       "Bash(pip3 install tweepy)",
       "Bash(xargs ls:*)",
-      "Edit(.claude/skills/x-post/**)"
+      "Edit(.claude/skills/x-post/**)",
+      "Edit(/.claude/skills/x-post/**)",
+      "Bash(brew --version)",
+      "Bash(brew install:*)",
+      "Read(//Users/nakatayouichi/**)",
+      "Bash(export PATH=\"/opt/homebrew/opt/python@3.12/libexec/bin:$PATH\")",
+      "Bash(pip3 install:*)"
+    ],
+    "additionalDirectories": [
+      "/Users/nakatayouichi",
+      "/Users/nakatayouichi/dev/x-tweet-skill/.claude/posts"
     ]
   }
 }

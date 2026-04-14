@@ -12,4 +12,7 @@ npm-debug.log*
 .DS_Store
 
 # x_post_で始まるファイルを無視
-x_post_* 
+x_post_*
+
+# 投稿アーカイブ（ローカルのみ）
+.claude/posts/*/

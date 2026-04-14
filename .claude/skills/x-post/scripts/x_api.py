@@ -12,7 +12,9 @@
 import sys
 import json
 import os
+import shutil
 import argparse
+from datetime import datetime
 
 
 def load_dotenv():
@@ -36,7 +38,18 @@ def load_dotenv():
                         key, _, val = line.partition("=")
                         os.environ.setdefault(key.strip(), val.strip())
             return
-    # .env が見つからなくても環境変数があれば続行
+
+
+def get_project_root() -> str:
+    """プロジェクトルートディレクトリを返す。"""
+    candidates = [
+        os.getcwd(),
+        os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "..")),
+    ]
+    for candidate in candidates:
+        if os.path.exists(os.path.join(candidate, ".env")) or os.path.exists(os.path.join(candidate, ".claude")):
+            return candidate
+    return candidates[0]
 
 
 def get_client():
@@ -65,13 +78,95 @@ def get_client():
     )
 
 
-def post_tweet(text: str) -> None:
+def get_api_v1():
+    """メディアアップロード用の tweepy.API (v1.1) を返す。"""
+    try:
+        import tweepy
+    except ImportError:
+        print("Error: tweepy がインストールされていません。pip install tweepy を実行してください。", file=sys.stderr)
+        sys.exit(1)
+
+    load_dotenv()
+
+    auth = tweepy.OAuth1UserHandler(
+        consumer_key=os.environ["TWITTER_API_KEY"],
+        consumer_secret=os.environ["TWITTER_API_SECRET"],
+        access_token=os.environ["TWITTER_ACCESS_TOKEN"],
+        access_token_secret=os.environ["TWITTER_ACCESS_TOKEN_SECRET"],
+    )
+    return tweepy.API(auth)
+
+
+def save_post_archive(text: str, tweet_id: str, image_paths: list[str] | None = None) -> str:
+    """投稿内容と画像をアーカイブフォルダに保存する。
+
+    保存先: .claude/posts/YYYYMMDD_HHMMSS_<tweet_id>/
+      - post.md   — 投稿テキスト・URL・タイムスタンプ
+      - image_1.* など — 添付画像のコピー
+    """
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    project_root = get_project_root()
+    archive_dir = os.path.join(project_root, ".claude", "posts", f"{timestamp}_{tweet_id}")
+    os.makedirs(archive_dir, exist_ok=True)
+
+    url = f"https://x.com/i/web/status/{tweet_id}"
+    post_md_lines = [
+        "# 投稿アーカイブ",
+        "",
+        f"- **投稿日時**: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+        f"- **URL**: {url}",
+        f"- **Tweet ID**: {tweet_id}",
+        "",
+        "## 投稿テキスト",
+        "",
+        text,
+    ]
+
+    if image_paths:
+        post_md_lines += ["", "## 添付画像"]
+        for i, src in enumerate(image_paths, 1):
+            ext = os.path.splitext(src)[1]
+            dest_name = f"image_{i}{ext}"
+            dest_path = os.path.join(archive_dir, dest_name)
+            shutil.copy2(src, dest_path)
+            post_md_lines.append(f"- {dest_name}")
+
+    with open(os.path.join(archive_dir, "post.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(post_md_lines) + "\n")
+
+    return archive_dir
+
+
+def post_tweet(text: str, image_paths: list[str] | None = None) -> None:
     client = get_client()
-    response = client.create_tweet(text=text)
+
+    media_ids = None
+    if image_paths:
+        if len(image_paths) > 4:
+            print("Error: 添付できる画像は最大4枚です。", file=sys.stderr)
+            sys.exit(1)
+        api_v1 = get_api_v1()
+        media_ids = []
+        for path in image_paths:
+            if not os.path.exists(path):
+                print(f"Error: 画像ファイルが見つかりません: {path}", file=sys.stderr)
+                sys.exit(1)
+            media = api_v1.media_upload(filename=path)
+            media_ids.append(media.media_id)
+
+    kwargs = {"text": text}
+    if media_ids:
+        kwargs["media_ids"] = media_ids
+
+    response = client.create_tweet(**kwargs)
     tweet_id = response.data["id"]
+
+    archive_dir = save_post_archive(text, tweet_id, image_paths)
+
     result = {
         "id": tweet_id,
         "url": f"https://x.com/i/web/status/{tweet_id}",
+        "archive": archive_dir,
     }
     print(json.dumps(result, ensure_ascii=False))
 
@@ -90,7 +185,7 @@ def search_tweets(query: str, count: int = 10) -> None:
         sys.exit(1)
 
     client = tweepy.Client(bearer_token=bearer)
-    max_results = max(10, min(count, 100))  # X API v2 の制限: 10〜100
+    max_results = max(10, min(count, 100))
     response = client.search_recent_tweets(
         query=query,
         max_results=max_results,
@@ -114,16 +209,22 @@ def main() -> None:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     post_p = sub.add_parser("post", help="ツイートを投稿する")
-    post_p.add_argument("text", help="投稿するテキスト（最大280文字）")
+    post_p.add_argument("text", help="投稿するテキスト")
+    post_p.add_argument(
+        "--images",
+        nargs="+",
+        metavar="PATH",
+        help="添付する画像ファイルのパス（最大4枚）",
+    )
 
     search_p = sub.add_parser("search", help="ツイートを検索する")
-    search_p.add_argument("query", help="検索クエリ（例: from:@username）")
+    search_p.add_argument("query", help="検索クエリ（例: from:username）")
     search_p.add_argument("--count", type=int, default=10, help="取得件数（デフォルト: 10、最大: 100）")
 
     args = parser.parse_args()
 
     if args.cmd == "post":
-        post_tweet(args.text)
+        post_tweet(args.text, args.images)
     elif args.cmd == "search":
         search_tweets(args.query, args.count)
 
