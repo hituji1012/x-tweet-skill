@@ -121,6 +121,19 @@ python3 .claude/skills/x-post/scripts/x_api.py post "投稿テキスト"
 python3 .claude/skills/x-post/scripts/x_api.py search "from:ユーザー名" --count 50
 ```
 
+### Hermes Agent で公開情報を読む場合
+
+Hermes Agent を使っている場合は、
+[Hermes Tweet](https://github.com/Xquik-dev/hermes-tweet) を補助プラグインとして
+使うと、投稿前の公開 X/Twitter 調査を任せられます。このリポジトリの
+`x-post` スキルは投稿案の作成と明示承認後の投稿フローに集中し、Hermes Tweet
+は検索、プロフィール確認、公開投稿の読み取りに使います。
+
+- 公開読み取りには `XQUIK_API_KEY` を設定します。
+- 投稿やアカウント操作を許可したい場合だけ
+  `HERMES_TWEET_ENABLE_ACTIONS=true` を設定します。
+- API キー、トークン、Cookie、`.env` の値をプロンプトや PR に貼らないでください。
+
 ---
 
 ## 5. 設定ファイル
